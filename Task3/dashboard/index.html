@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Swarm Monitoring Dashboard</title>
+<style>
+:root {
+  --bg:#0b1220; --panel:#121d30; --panel2:#17243a; --border:#263750;
+  --text:#edf4ff; --muted:#91a2ba; --green:#36d399; --red:#fb7185; --blue:#70a5ff;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:Arial,sans-serif; }
+header { padding:25px 6%; border-bottom:1px solid var(--border); background:#0f1929; }
+header h1 { margin:0 0 7px; font-size:25px; }
+header p { margin:0; color:var(--muted); font-size:14px; }
+main { max-width:1150px; margin:auto; padding:28px 22px 45px; }
+.topline { display:flex; align-items:center; justify-content:space-between; gap:15px; flex-wrap:wrap; margin-bottom:22px; }
+.eyebrow { color:var(--muted); font-size:12px; letter-spacing:1.5px; text-transform:uppercase; }
+.pill { display:inline-flex; align-items:center; gap:8px; border-radius:30px; padding:8px 12px; background:var(--panel2); color:var(--muted); font-size:12px; font-weight:bold; }
+.dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
+.connected .dot, .online .dot { background:var(--green); box-shadow:0 0 10px #36d39966; }
+.disconnected .dot, .offline .dot { background:var(--red); }
+.summary { display:grid; grid-template-columns:repeat(3,1fr); gap:15px; margin-bottom:25px; }
+.summary-card,.node { background:var(--panel); border:1px solid var(--border); border-radius:14px; }
+.summary-card { padding:18px 20px; }
+.summary-card small { color:var(--muted); display:block; margin-bottom:9px; }
+.summary-card strong { font-size:25px; }
+.section-title { margin:27px 0 14px; font-size:16px; }
+.nodes { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+.node { padding:20px; min-height:230px; }
+.node-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:22px; }
+.node h2 { font-size:17px; margin:0; }
+.node-type { color:var(--muted); font-size:12px; margin-top:5px; }
+.status { display:inline-flex; align-items:center; gap:7px; padding:6px 9px; border-radius:20px; font-size:11px; font-weight:bold; background:#253247; color:var(--muted); }
+.status.online { background:#103629; color:var(--green); }
+.status.offline { background:#3b202b; color:var(--red); }
+.metrics { display:grid; grid-template-columns:1fr 1fr; gap:16px 10px; }
+.metric-label { color:var(--muted); font-size:12px; margin-bottom:7px; }
+.metric-value { font-size:23px; font-weight:700; }
+.metric-value span { font-size:12px; color:var(--muted); font-weight:normal; }
+.obstacle { font-size:23px; font-weight:700; }
+.obstacle.detected { color:var(--red); }
+.obstacle.clear { color:var(--green); }
+.last { margin-top:20px; border-top:1px solid var(--border); padding-top:13px; color:var(--muted); font-size:12px; }
+footer { text-align:center; color:var(--muted); font-size:12px; padding:25px; }
+@media(max-width:800px) { .nodes { grid-template-columns:1fr; } .summary { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Swarm Monitoring Dashboard</h1>
+  <p>Real-time MQTT telemetry · ESP32 master and slave network</p>
+</header>
+<main>
+  <div class="topline">
+    <div><div class="eyebrow">System overview</div><div style="color:var(--muted);font-size:13px;margin-top:5px">Live sensor and node monitoring</div></div>
+    <div id="brokerPill" class="pill"><span class="dot"></span><span id="brokerText">Broker connecting...</span></div>
+  </div>
+
+  <section class="summary">
+    <div class="summary-card"><small>Total slave nodes</small><strong>3</strong></div>
+    <div class="summary-card"><small>Online nodes</small><strong id="onlineCount">0 / 3</strong></div>
+    <div class="summary-card"><small>Last dashboard refresh</small><strong id="updated" style="font-size:18px">--:--:--</strong></div>
+  </section>
+
+  <h3 class="section-title">Slave node telemetry</h3>
+  <section class="nodes">
+    <article class="node">
+      <div class="node-head"><div><h2>Node 01</h2><div class="node-type">DHT11 · Temperature & humidity</div></div><span id="status1" class="status offline"><span class="dot"></span>OFFLINE</span></div>
+      <div class="metrics">
+        <div><div class="metric-label">Temperature</div><div class="metric-value" id="n1temp">-- <span>°C</span></div></div>
+        <div><div class="metric-label">Humidity</div><div class="metric-value" id="n1hum">-- <span>%</span></div></div>
+      </div>
+      <div class="last">Last message: <span id="n1last">No data received</span></div>
+    </article>
+
+    <article class="node">
+      <div class="node-head"><div><h2>Node 02</h2><div class="node-type">BMP280 · Environmental</div></div><span id="status2" class="status offline"><span class="dot"></span>OFFLINE</span></div>
+      <div class="metrics">
+        <div><div class="metric-label">Temperature</div><div class="metric-value" id="n2temp">-- <span>°C</span></div></div>
+        <div><div class="metric-label">Pressure</div><div class="metric-value" id="n2pressure">-- <span>hPa</span></div></div>
+        <div><div class="metric-label">Altitude</div><div class="metric-value" id="n2altitude">-- <span>m</span></div></div>
+      </div>
+      <div class="last">Last message: <span id="n2last">No data received</span></div>
+    </article>
+
+    <article class="node">
+      <div class="node-head"><div><h2>Node 03</h2><div class="node-type">IR · Obstacle detection</div></div><span id="status3" class="status offline"><span class="dot"></span>OFFLINE</span></div>
+      <div class="metric-label">Obstacle status</div>
+      <div id="n3obstacle" class="obstacle">--</div>
+      <div class="last">Last message: <span id="n3last">No data received</span></div>
+    </article>
+  </section>
+</main>
+<footer>ESP32 Swarm System · Updates automatically every second</footer>
+<script>
+const byId = id => document.getElementById(id);
+function value(id, val, unit) {
+  byId(id).innerHTML = (val === null || val === undefined) ? '-- <span>'+unit+'</span>' : Number(val).toFixed(2)+' <span>'+unit+'</span>';
+}
+function setNodeStatus(id, online) {
+  const el = byId('status'+id);
+  el.className = 'status '+(online ? 'online' : 'offline');
+  el.innerHTML = '<span class="dot"></span>'+(online ? 'ONLINE' : 'OFFLINE');
+}
+async function refresh() {
+  try {
+    const response = await fetch('/api/status?t='+Date.now(), {cache:'no-store'});
+    if (!response.ok) throw new Error('Server unavailable');
+    const data = await response.json();
+
+    byId('brokerText').textContent = 'MQTT '+data.broker;
+    byId('brokerPill').className = 'pill '+(data.broker === 'CONNECTED' ? 'connected' : 'disconnected');
+
+    let online = 0;
+    const n1 = data.nodes['1'], n2 = data.nodes['2'], n3 = data.nodes['3'];
+    [n1,n2,n3].forEach((n,i) => { setNodeStatus(i+1,n.online); if(n.online) online++; });
+
+    value('n1temp', n1.temperature, '°C');
+    value('n1hum', n1.humidity, '%');
+    value('n2temp', n2.temperature, '°C');
+    value('n2pressure', n2.pressure, 'hPa');
+    value('n2altitude', n2.altitude, 'm');
+
+    const obstacle = byId('n3obstacle');
+    obstacle.textContent = n3.obstacle || '--';
+    obstacle.className = 'obstacle '+(n3.obstacle === 'DETECTED' ? 'detected' : n3.obstacle === 'CLEAR' ? 'clear' : '');
+
+    byId('n1last').textContent = n1.last_seen_text;
+    byId('n2last').textContent = n2.last_seen_text;
+    byId('n3last').textContent = n3.last_seen_text;
+    byId('onlineCount').textContent = online+' / 3';
+    byId('updated').textContent = new Date().toLocaleTimeString();
+  } catch (err) {
+    byId('brokerText').textContent = 'Dashboard server unavailable';
+    byId('brokerPill').className = 'pill disconnected';
+  }
+}
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>
