@@ -3,9 +3,6 @@ import paho.mqtt.client as mqtt
 import threading
 import time
 
-# -------------------------------------------------
-# CONFIGURATION
-# -------------------------------------------------
 MQTT_BROKER = "192.168.1.112"  # IP of laptop running Mosquitto
 MQTT_PORT = 1883
 

@@ -5,9 +5,6 @@
 #include <esp_wifi.h>
 #include <cstring>
 
-// =====================================================
-// 1. WIFI ACCESS POINT CONFIGURATION
-// =====================================================
 
 const char* AP_SSID = "ESP32_SENSOR_MONITOR";
 const char* AP_PASSWORD = "12345678";
@@ -16,13 +13,6 @@ const char* AP_PASSWORD = "12345678";
 
 WebServer server(80);
 
-
-// =====================================================
-// 2. SENSOR DATA PACKET
-// =====================================================
-
-// IMPORTANT:
-// This structure must be identical to the transmitter.
 
 typedef struct __attribute__((packed)) {
 
@@ -49,10 +39,6 @@ typedef struct __attribute__((packed)) {
 } SensorPacket;
 
 
-// =====================================================
-// 3. GLOBAL VARIABLES
-// =====================================================
-
 SensorPacket receivedData = {};
 
 volatile bool dataReceived = false;
@@ -63,12 +49,6 @@ volatile uint32_t lastPacketTime = 0;
 
 portMUX_TYPE dataMux = portMUX_INITIALIZER_UNLOCKED;
 
-
-// =====================================================
-// 4. RECEIVE ESP-NOW DATA
-// =====================================================
-
-// Arduino ESP32 Core 2.x callback signature.
 
 void onDataReceived(
     const uint8_t* mac,
@@ -105,10 +85,6 @@ void onDataReceived(
     portEXIT_CRITICAL(&dataMux);
 }
 
-
-// =====================================================
-// 5. DASHBOARD HTML
-// =====================================================
 
 const char MAIN_page[] PROGMEM = R"rawliteral(
 
@@ -531,9 +507,6 @@ updateDashboard();
 )rawliteral";
 
 
-// =====================================================
-// 6. ROOT PAGE
-// =====================================================
 
 void handleRoot() {
 
@@ -544,10 +517,6 @@ void handleRoot() {
     );
 }
 
-
-// =====================================================
-// 7. SENSOR DATA JSON API
-// =====================================================
 
 void handleData() {
 
@@ -580,8 +549,6 @@ void handleData() {
         ? now - packetTime
         : 0;
 
-    // Consider connection lost if no packet
-    // has arrived for more than 5 seconds.
 
     bool connected =
         hasReceivedData && age < 5000;
@@ -627,10 +594,6 @@ void handleData() {
 }
 
 
-// =====================================================
-// 8. INITIALIZE WEB SERVER
-// =====================================================
-
 void initializeWebServer() {
 
     server.on("/", HTTP_GET, handleRoot);
@@ -643,9 +606,6 @@ void initializeWebServer() {
 }
 
 
-// =====================================================
-// 9. SETUP
-// =====================================================
 
 void setup() {
 
@@ -661,10 +621,6 @@ void setup() {
 
     Serial.println("======================================");
 
-
-    // -------------------------------------------------
-    // Start Wi-Fi Access Point
-    // -------------------------------------------------
 
     WiFi.mode(WIFI_AP);
 
@@ -704,10 +660,6 @@ void setup() {
     Serial.println(WIFI_CHANNEL);
 
 
-    // -------------------------------------------------
-    // Initialize ESP-NOW
-    // -------------------------------------------------
-
     if (esp_now_init() != ESP_OK) {
 
         Serial.println("ESP-NOW initialization failed!");
@@ -746,11 +698,6 @@ void setup() {
 
     Serial.println("======================================");
 }
-
-
-// =====================================================
-// 10. MAIN LOOP
-// =====================================================
 
 void loop() {
 

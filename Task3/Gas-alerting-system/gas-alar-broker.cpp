@@ -79,10 +79,6 @@ bool mqttAttempted = false;
 
 IPAddress brokerIP;
 
-// =====================================================
-// 7. MASTER SLAVE MONITORING
-// =====================================================
-
 #if DEVICE_ROLE == ROLE_MASTER
 
 struct SlaveStatus {
@@ -195,9 +191,6 @@ void checkSlaveTimeouts() {
 
 #endif
 
-// =====================================================
-// 8. DEVICE NAME
-// =====================================================
 
 String getNodeName() {
 
@@ -273,9 +266,6 @@ const char* getHeartbeatTopic() {
 
 }
 
-// =====================================================
-// 10. WIFI CONNECTION
-// =====================================================
 
 void connectWiFi() {
 
@@ -301,9 +291,6 @@ void connectWiFi() {
     Serial.println(MQTT_BROKER_IP);
 }
 
-// =====================================================
-// 11. MQTT CALLBACK
-// =====================================================
 
 void mqttCallback(
     char* topic,
@@ -320,15 +307,8 @@ void mqttCallback(
 
     String receivedTopic = String(topic);
 
-// =====================================================
-// MASTER CALLBACK
-// =====================================================
 
 #if DEVICE_ROLE == ROLE_MASTER
-
-    // ---------------------------------------------
-    // RECEIVE GAS SENSOR DATA
-    // ---------------------------------------------
 
     if (receivedTopic == GAS_TOPIC) {
 
@@ -357,19 +337,11 @@ void mqttCallback(
         }
     }
 
-    // ---------------------------------------------
-    // RECEIVE DHT SENSOR DATA
-    // ---------------------------------------------
-
     else if (receivedTopic == DHT_TOPIC) {
 
         Serial.print("DHT11 Data: ");
         Serial.println(message);
     }
-
-    // ---------------------------------------------
-    // RECEIVE SLAVE STATUS
-    // ---------------------------------------------
 
     for (int i = 0; i < SLAVE_COUNT; i++) {
 
@@ -413,9 +385,6 @@ void mqttCallback(
         }
     }
 
-// =====================================================
-// LED SLAVE CALLBACK
-// =====================================================
 
 #elif DEVICE_ROLE == ROLE_LED
 
@@ -444,9 +413,6 @@ void mqttCallback(
 
 }
 
-// =====================================================
-// 12. MQTT CONNECTION
-// =====================================================
 
 void connectMQTT() {
 
@@ -474,17 +440,12 @@ void connectMQTT() {
 
     bool connected = false;
 
-// =====================================================
-// MASTER CONNECTION
-// =====================================================
 
 #if DEVICE_ROLE == ROLE_MASTER
 
     connected = mqtt.connect(clientID.c_str());
 
-// =====================================================
-// SLAVE CONNECTION WITH LAST WILL
-// =====================================================
+
 
 #else
 
@@ -510,9 +471,6 @@ void connectMQTT() {
 
         Serial.println("MQTT Connected!");
 
-// =====================================================
-// MASTER SUBSCRIPTIONS
-// =====================================================
 
 #if DEVICE_ROLE == ROLE_MASTER
 
@@ -837,17 +795,11 @@ void loop() {
 
     unsigned long now = millis();
 
-// =====================================================
-// MASTER MONITORING
-// =====================================================
 
 #if DEVICE_ROLE == ROLE_MASTER
 
     checkSlaveTimeouts();
 
-// =====================================================
-// GAS SLAVE
-// =====================================================
 
 #elif DEVICE_ROLE == ROLE_GAS
 
@@ -871,9 +823,6 @@ void loop() {
         publishDHT();
     }
 
-// =====================================================
-// LED SLAVE
-// =====================================================
 
 #elif DEVICE_ROLE == ROLE_LED
 
@@ -881,9 +830,7 @@ void loop() {
 
 #endif
 
-// =====================================================
-// HEARTBEAT FOR ALL SLAVES
-// =====================================================
+
 
 #if DEVICE_ROLE != ROLE_MASTER
 

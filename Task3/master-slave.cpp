@@ -1,89 +1,107 @@
-#include <Arduino.h>
 #include <WiFi.h>
 #include <PubSubClient.h>
+// 0 = MASTER
+// 1 = SLAVE 1 (DHT11)
+// 2 = SLAVE 2 (BMP280)
+// 3 = SLAVE 3 (IR SENSOR)
 
-// =====================================================
-// WIFI CONFIGURATION
-// =====================================================
+#define NODE_ROLE 0
+
+
+#if NODE_ROLE == 1
+
+#include <DHT.h>
+
+#define DHT_PIN 4
+#define DHT_TYPE DHT11
+
+DHT dht(DHT_PIN, DHT_TYPE);
+
+#elif NODE_ROLE == 2
+
+#include <Wire.h>
+#include <Adafruit_BMP280.h>
+
+#define SDA_PIN 21
+#define SCL_PIN 22
+
+Adafruit_BMP280 bmp;
+
+bool bmpAvailable = false;
+
+#elif NODE_ROLE == 3
+
+#define IR_PIN 27
+
+#define IR_DETECTED_LEVEL LOW
+
+#endif
+
+
 
 const char* WIFI_SSID = "sixsensetech_dhrn_2.4";
+
 const char* WIFI_PASSWORD = "Binam123@";
 
-// =====================================================
-// MQTT BROKER CONFIGURATION
-// =====================================================
 
-// Replace this with your Ubuntu laptop's WiFi IP
 
-const char* MQTT_SERVER = "192.168.1.116";
+// Ubuntu laptop running Mosquitto
+
+const char* MQTT_SERVER = "192.168.1.10";
 
 const int MQTT_PORT = 1883;
-
-// =====================================================
-// MASTER CONFIGURATION
-// =====================================================
-
-#define MASTER_ID 0
-
-#define TOTAL_SLAVES 3
-
-#define NODE_TIMEOUT 10000
-
-// =====================================================
-// MQTT OBJECTS
-// =====================================================
-
 WiFiClient espClient;
 
 PubSubClient mqtt(espClient);
 
-// =====================================================
-// MQTT TOPICS
-// =====================================================
+#if NODE_ROLE == 0
 
-const char* TELEMETRY_TOPIC =
-    "swarm/node/+/telemetry";
+const int NODE_ID = 0;
 
-const char* STATUS_TOPIC =
-    "swarm/node/+/status";
+const char* NODE_NAME = "MASTER";
 
-// =====================================================
-// SLAVE INFORMATION
-// =====================================================
+#elif NODE_ROLE == 1
 
-struct SlaveNode {
+const int NODE_ID = 1;
 
-    bool online = false;
+const char* NODE_NAME = "DHT11_NODE";
 
-    unsigned long lastSeen = 0;
+#elif NODE_ROLE == 2
 
-    String sensorData = "";
+const int NODE_ID = 2;
 
-};
+const char* NODE_NAME = "BMP280_NODE";
 
-SlaveNode slaves[TOTAL_SLAVES + 1];
+#elif NODE_ROLE == 3
 
-// =====================================================
-// TIMING
-// =====================================================
+const int NODE_ID = 3;
 
-unsigned long lastStatusCheck = 0;
+const char* NODE_NAME = "IR_NODE";
 
-unsigned long lastWiFiAttempt = 0;
+#endif
 
-unsigned long lastMQTTAttempt = 0;
 
-// =====================================================
-// WIFI CONNECTION
-// =====================================================
+const char* TELEMETRY_TOPIC = "swarm/node/+/telemetry";
+
+const char* STATUS_TOPIC = "swarm/node/+/status";
+
+String myTelemetryTopic =
+    "swarm/node/" + String(NODE_ID) + "/telemetry";
+
+String myStatusTopic =
+    "swarm/node/" + String(NODE_ID) + "/status";
+
+
+unsigned long lastPublish = 0;
+
+const unsigned long PUBLISH_INTERVAL = 2000;
+
 
 void connectWiFi() {
 
     if (WiFi.status() == WL_CONNECTED) {
         return;
     }
-
-    Serial.println();
 
     Serial.println("Connecting to WiFi...");
 
@@ -99,7 +117,6 @@ void connectWiFi() {
         delay(500);
 
         Serial.print(".");
-
     }
 
     Serial.println();
@@ -108,7 +125,7 @@ void connectWiFi() {
 
         Serial.println("WiFi Connected!");
 
-        Serial.print("Master IP: ");
+        Serial.print("IP Address: ");
 
         Serial.println(WiFi.localIP());
 
@@ -116,140 +133,14 @@ void connectWiFi() {
 
     else {
 
-        Serial.println("WiFi connection failed!");
+        Serial.println("WiFi Connection Failed!");
 
     }
-
 }
 
-// =====================================================
-// DISPLAY SENSOR INFORMATION
-// =====================================================
 
-void displaySensorData(int nodeID, String data) {
 
-    Serial.println();
-
-    Serial.println("========================================");
-
-    Serial.println("          SWARM MASTER MONITOR");
-
-    Serial.println("========================================");
-
-    Serial.print("Slave Node: ");
-
-    Serial.println(nodeID);
-
-    // ---------------------------------------------
-    // DHT11 NODE
-    // ---------------------------------------------
-
-    if (nodeID == 1) {
-
-        float temperature;
-
-        float humidity;
-
-        if (sscanf(
-            data.c_str(),
-            "DHT11,%f,%f",
-            &temperature,
-            &humidity
-        ) == 2) {
-
-            Serial.println("Sensor: DHT11");
-
-            Serial.print("Temperature: ");
-
-            Serial.print(temperature);
-
-            Serial.println(" C");
-
-            Serial.print("Humidity: ");
-
-            Serial.print(humidity);
-
-            Serial.println(" %");
-
-        }
-
-    }
-
-    // ---------------------------------------------
-    // BMP280 NODE
-    // ---------------------------------------------
-
-    else if (nodeID == 2) {
-
-        float temperature;
-
-        float pressure;
-
-        float altitude;
-
-        if (sscanf(
-            data.c_str(),
-            "BMP280,%f,%f,%f",
-            &temperature,
-            &pressure,
-            &altitude
-        ) == 3) {
-
-            Serial.println("Sensor: BMP280");
-
-            Serial.print("Temperature: ");
-
-            Serial.print(temperature);
-
-            Serial.println(" C");
-
-            Serial.print("Pressure: ");
-
-            Serial.print(pressure);
-
-            Serial.println(" hPa");
-
-            Serial.print("Altitude: ");
-
-            Serial.print(altitude);
-
-            Serial.println(" m");
-
-        }
-
-    }
-
-    // ---------------------------------------------
-    // IR SENSOR NODE
-    // ---------------------------------------------
-
-    else if (nodeID == 3) {
-
-        Serial.println("Sensor: IR Obstacle Sensor");
-
-        Serial.print("Obstacle Status: ");
-
-        if (data == "DETECTED") {
-
-            Serial.println("OBSTACLE DETECTED!");
-
-        }
-
-        else {
-
-            Serial.println("CLEAR");
-
-        }
-
-    }
-
-    Serial.println("----------------------------------------");
-
-}
-
-// =====================================================
-// MQTT MESSAGE CALLBACK
-// =====================================================
+#if NODE_ROLE == 0
 
 void mqttCallback(
     char* topic,
@@ -267,33 +158,27 @@ void mqttCallback(
 
     }
 
-    // Extract node ID from MQTT topic:
-    // swarm/node/1/telemetry
+    Serial.println();
+
+    Serial.println("================================");
+
+    Serial.println("       SWARM MONITOR             ");
+
+    Serial.println("================================");
+
+    // Extract node ID
 
     int start = receivedTopic.indexOf("node/") + 5;
 
     int end = receivedTopic.indexOf("/", start);
 
-    if (start < 5 || end < 0) {
-        return;
-    }
+    int nodeID = receivedTopic.substring(start, end).toInt();
 
-    int nodeID =
-        receivedTopic.substring(start, end).toInt();
-
-    if (nodeID < 1 || nodeID > TOTAL_SLAVES) {
-        return;
-    }
-
-    // ---------------------------------------------
-    // NODE STATUS
-    // ---------------------------------------------
+    // Node status
 
     if (receivedTopic.endsWith("/status")) {
 
-        Serial.println();
-
-        Serial.print("SLAVE ");
+        Serial.print("NODE ");
 
         Serial.print(nodeID);
 
@@ -301,43 +186,93 @@ void mqttCallback(
 
         Serial.println(message);
 
-        if (message == "ONLINE") {
-
-            slaves[nodeID].online = true;
-
-            slaves[nodeID].lastSeen = millis();
-
-        }
-
-        else if (message == "OFFLINE") {
-
-            slaves[nodeID].online = false;
-
-        }
-
     }
 
-    // ---------------------------------------------
-    // SENSOR TELEMETRY
-    // ---------------------------------------------
+    // Sensor information
 
     else if (receivedTopic.endsWith("/telemetry")) {
 
-        slaves[nodeID].online = true;
+        Serial.print("SENSOR NODE: ");
 
-        slaves[nodeID].lastSeen = millis();
+        Serial.println(nodeID);
 
-        slaves[nodeID].sensorData = message;
+        if (nodeID == 1) {
 
-        displaySensorData(nodeID, message);
+            float temperature, humidity;
+
+            if (sscanf(
+                message.c_str(),
+                "DHT11,%f,%f",
+                &temperature,
+                &humidity
+            ) == 2) {
+
+                Serial.print("Temperature: ");
+
+                Serial.print(temperature);
+
+                Serial.println(" C");
+
+                Serial.print("Humidity: ");
+
+                Serial.print(humidity);
+
+                Serial.println(" %");
+
+            }
+
+        }
+
+        else if (nodeID == 2) {
+
+            float temperature, pressure, altitude;
+
+            if (sscanf(
+                message.c_str(),
+                "BMP280,%f,%f,%f",
+                &temperature,
+                &pressure,
+                &altitude
+            ) == 3) {
+
+                Serial.print("Temperature: ");
+
+                Serial.print(temperature);
+
+                Serial.println(" C");
+
+                Serial.print("Pressure: ");
+
+                Serial.print(pressure);
+
+                Serial.println(" hPa");
+
+                Serial.print("Altitude: ");
+
+                Serial.print(altitude);
+
+                Serial.println(" m");
+
+            }
+
+        }
+
+        else if (nodeID == 3) {
+
+            Serial.print("Obstacle Status: ");
+
+            Serial.println(message);
+
+        }
 
     }
 
+    Serial.println("================================");
+
 }
 
-// =====================================================
-// MQTT CONNECTION
-// =====================================================
+#endif
+
 
 void connectMQTT() {
 
@@ -345,43 +280,74 @@ void connectMQTT() {
         return;
     }
 
-    if (millis() - lastMQTTAttempt < 3000) {
+    static unsigned long lastAttempt = 0;
+
+    if (millis() - lastAttempt < 3000) {
         return;
     }
 
-    lastMQTTAttempt = millis();
+    lastAttempt = millis();
 
-    Serial.println();
+    Serial.println("Connecting to MQTT...");
 
-    Serial.println("Connecting to MQTT Broker...");
+    String clientID =
+        "ESP32_SWARM_" + String(NODE_ID);
 
-    String clientID = "ESP32_SWARM_MASTER";
+    bool connected;
 
-    if (mqtt.connect(clientID.c_str())) {
+#if NODE_ROLE == 0
+
+    connected = mqtt.connect(clientID.c_str());
+
+#else
+
+    connected = mqtt.connect(
+        clientID.c_str(),
+        myStatusTopic.c_str(),
+        1,
+        true,
+        "OFFLINE"
+    );
+
+#endif
+
+    if (connected) {
 
         Serial.println("MQTT Connected!");
 
-        // Subscribe to all slave sensor data
+#if NODE_ROLE == 0
+
+        // Master subscribes to all slave nodes
 
         mqtt.subscribe(TELEMETRY_TOPIC);
 
-        // Subscribe to all slave status messages
-
         mqtt.subscribe(STATUS_TOPIC);
 
-        Serial.println();
+        Serial.println("MASTER READY");
 
-        Serial.println("MASTER INITIALIZED");
+        Serial.println("Monitoring all three slave nodes.");
 
-        Serial.println("Monitoring three slave nodes...");
+#else
 
-        Serial.println("----------------------------------------");
+        // Register node as online
+
+        mqtt.publish(
+            myStatusTopic.c_str(),
+            "ONLINE",
+            true
+        );
+
+        Serial.print("SLAVE CONNECTED: ");
+
+        Serial.println(NODE_NAME);
+
+#endif
 
     }
 
     else {
 
-        Serial.print("MQTT Connection Failed: ");
+        Serial.print("MQTT Failed: ");
 
         Serial.println(mqtt.state());
 
@@ -389,80 +355,118 @@ void connectMQTT() {
 
 }
 
-// =====================================================
-// MONITOR SLAVE CONNECTIONS
-// =====================================================
 
-void monitorSlaves() {
+#if NODE_ROLE != 0
 
-    if (millis() - lastStatusCheck < 2000) {
+void publishSensorData() {
+
+    if (!mqtt.connected()) {
         return;
     }
 
-    lastStatusCheck = millis();
+    char payload[100];
 
-    Serial.println();
 
-    Serial.println("========== SLAVE STATUS ==========");
+#if NODE_ROLE == 1
 
-    int activeNodes = 0;
+    float temperature = dht.readTemperature();
 
-    for (int i = 1; i <= TOTAL_SLAVES; i++) {
+    float humidity = dht.readHumidity();
 
-        // Detect timeout
+    if (isnan(temperature) || isnan(humidity)) {
 
-        if (slaves[i].online &&
-            millis() - slaves[i].lastSeen > NODE_TIMEOUT) {
+        Serial.println("DHT11 reading failed!");
 
-            slaves[i].online = false;
-
-            Serial.print("Slave ");
-
-            Serial.print(i);
-
-            Serial.println(" connection timeout!");
-
-        }
-
-        Serial.print("Slave ");
-
-        Serial.print(i);
-
-        Serial.print(": ");
-
-        if (slaves[i].online) {
-
-            Serial.println("ONLINE");
-
-            activeNodes++;
-
-        }
-
-        else {
-
-            Serial.println("OFFLINE");
-
-        }
+        return;
 
     }
 
-    Serial.println("----------------------------------");
+    snprintf(
+        payload,
+        sizeof(payload),
+        "DHT11,%.2f,%.2f",
+        temperature,
+        humidity
+    );
 
-    Serial.print("Active Nodes: ");
+    Serial.println("Publishing DHT11 data...");
 
-    Serial.print(activeNodes);
+    Serial.println(payload);
 
-    Serial.print("/");
 
-    Serial.println(TOTAL_SLAVES);
 
-    Serial.println("==================================");
+#elif NODE_ROLE == 2
+
+    if (!bmpAvailable) {
+
+        Serial.println("BMP280 unavailable!");
+
+        return;
+
+    }
+
+    float temperature = bmp.readTemperature();
+
+    float pressure = bmp.readPressure() / 100.0;
+
+    float altitude = bmp.readAltitude(1013.25);
+
+    snprintf(
+        payload,
+        sizeof(payload),
+        "BMP280,%.2f,%.2f,%.2f",
+        temperature,
+        pressure,
+        altitude
+    );
+
+    Serial.println("Publishing BMP280 data...");
+
+    Serial.println(payload);
+
+#elif NODE_ROLE == 3
+
+    int irValue = digitalRead(IR_PIN);
+
+    bool obstacle =
+        (irValue == IR_DETECTED_LEVEL);
+
+    snprintf(
+        payload,
+        sizeof(payload),
+        "%s",
+        obstacle ? "DETECTED" : "CLEAR"
+    );
+
+    Serial.println("Publishing IR sensor data...");
+
+    Serial.println(payload);
+
+#endif
+
+    // Publish sensor information
+
+    bool success = mqtt.publish(
+        myTelemetryTopic.c_str(),
+        payload,
+        false
+    );
+
+    if (success) {
+
+        Serial.println("Data transmitted successfully!");
+
+    }
+
+    else {
+
+        Serial.println("Transmission failed!");
+
+    }
 
 }
 
-// =====================================================
-// SETUP
-// =====================================================
+#endif
 
 void setup() {
 
@@ -472,50 +476,87 @@ void setup() {
 
     Serial.println();
 
-    Serial.println("========================================");
+    Serial.println("================================");
 
-    Serial.println("       ESP32 SWARM MASTER SYSTEM");
+    Serial.println("       ESP32 SWARM SYSTEM        ");
 
-    Serial.println("========================================");
+    Serial.println("================================");
 
-    Serial.println("Node ID: MASTER");
+    Serial.print("NODE: ");
 
-    Serial.println("Role: CENTRAL MONITORING UNIT");
+    Serial.println(NODE_NAME);
 
-    // Initialize WiFi
+#if NODE_ROLE == 1
+
+    dht.begin();
+
+    Serial.println("DHT11 initialized.");
+
+#elif NODE_ROLE == 2
+
+    Wire.begin(SDA_PIN, SCL_PIN);
+
+    if (bmp.begin(0x76)) {
+
+        bmpAvailable = true;
+
+    }
+
+    else if (bmp.begin(0x77)) {
+
+        bmpAvailable = true;
+
+    }
+
+    if (bmpAvailable) {
+
+        Serial.println("BMP280 initialized.");
+
+    }
+
+    else {
+
+        Serial.println("BMP280 not detected!");
+
+    }
+
+#elif NODE_ROLE == 3
+
+    pinMode(IR_PIN, INPUT);
+
+    Serial.println("IR sensor initialized.");
+
+#elif NODE_ROLE == 0
+
+    Serial.println("Master initialized.");
+
+    Serial.println("No sensor required.");
+
+#endif
 
     connectWiFi();
 
-    // Configure MQTT
-
     mqtt.setServer(MQTT_SERVER, MQTT_PORT);
+
+#if NODE_ROLE == 0
 
     mqtt.setCallback(mqttCallback);
 
-    mqtt.setBufferSize(512);
+#endif
 
-    // Connect to MQTT
+    mqtt.setBufferSize(512);
 
     connectMQTT();
 
 }
 
-// =====================================================
-// MAIN LOOP
-// =====================================================
 
 void loop() {
-
-    // Maintain WiFi connection
-
     if (WiFi.status() != WL_CONNECTED) {
 
         connectWiFi();
 
     }
-
-    // Maintain MQTT connection
-
     if (WiFi.status() == WL_CONNECTED) {
 
         if (!mqtt.connected()) {
@@ -532,23 +573,20 @@ void loop() {
 
     }
 
-    // Monitor all slave nodes
+    // Sensor data transmission
 
-    monitorSlaves();
+#if NODE_ROLE != 0
+
+    if (millis() - lastPublish >= PUBLISH_INTERVAL) {
+
+        lastPublish = millis();
+
+        publishSensorData();
+
+    }
+
+#endif
 
     delay(10);
 
 }
-
-
-//platformio.ini
-[env:esp32dev]
-platform = espressif32
-board = esp32dev
-framework = arduino
-
-monitor_speed = 115200
-upload_speed = 921600
-
-lib_deps =
-    knolleary/PubSubClient

@@ -8,20 +8,11 @@
 #include <cstdio>
 #include <cmath>
 
-// =====================================================
-// 1. RECEIVER MAC ADDRESS
-// =====================================================
-
-// Paste your receiver ESP32 MAC address here.
 
 const char* RECEIVER_MAC_ADDRESS = "88:57:21:8E:C5:2D";
 
 uint8_t receiverMAC[6];
 
-
-// =====================================================
-// 2. SENSOR CONFIGURATION
-// =====================================================
 
 // IR sensor
 #define IR_PIN 27
@@ -31,23 +22,13 @@ uint8_t receiverMAC[6];
 #define BMP_SDA 21
 #define BMP_SCL 22
 
-// BMP280 sea-level pressure for altitude estimation.
-// Replace with your local sea-level pressure for better
-// altitude accuracy.
+
 #define SEA_LEVEL_HPA 1013.25
 
-
-// =====================================================
-// 3. ESP-NOW CONFIGURATION
-// =====================================================
 
 #define WIFI_CHANNEL 6
 #define TRANSMISSION_INTERVAL 2000
 
-
-// =====================================================
-// 4. SENSOR OBJECTS
-// =====================================================
 
 Adafruit_BMP280 bmp;
 
@@ -55,13 +36,6 @@ bool bmpAvailable = false;
 
 uint32_t sequenceNumber = 0;
 
-
-// =====================================================
-// 5. DATA PACKET
-// =====================================================
-
-// IMPORTANT:
-// This structure must be identical in the receiver code.
 
 typedef struct __attribute__((packed)) {
 
@@ -91,10 +65,6 @@ typedef struct __attribute__((packed)) {
 
 SensorPacket sensorData = {};
 
-
-// =====================================================
-// 6. MAC ADDRESS CONVERSION
-// =====================================================
 
 bool parseMACAddress(const char* macString, uint8_t* macBytes) {
 
@@ -130,10 +100,6 @@ bool parseMACAddress(const char* macString, uint8_t* macBytes) {
 }
 
 
-// =====================================================
-// 7. READ IR SENSOR
-// =====================================================
-
 void readIRSensor() {
 
     int irValue = digitalRead(IR_PIN);
@@ -148,10 +114,6 @@ void readIRSensor() {
     }
 }
 
-
-// =====================================================
-// 8. READ BMP280 SENSOR
-// =====================================================
 
 void readBMP280() {
 
@@ -197,10 +159,6 @@ void readBMP280() {
 }
 
 
-// =====================================================
-// 9. READ ALL CONNECTED SENSORS
-// =====================================================
-
 void readSensors() {
 
     sensorData.sequence = ++sequenceNumber;
@@ -225,10 +183,6 @@ void readSensors() {
     sensorData.dhtValid = false;
 }
 
-
-// =====================================================
-// 10. DISPLAY SENSOR DATA
-// =====================================================
 
 void printSensorData() {
 
@@ -286,10 +240,6 @@ void printSensorData() {
 }
 
 
-// =====================================================
-// 11. ESP-NOW SEND CALLBACK
-// =====================================================
-
 void onDataSent(
     const uint8_t* macAddress,
     esp_now_send_status_t status
@@ -305,10 +255,6 @@ void onDataSent(
     }
 }
 
-
-// =====================================================
-// 12. INITIALIZE ESP-NOW
-// =====================================================
 
 void initializeESPNow() {
 
@@ -392,10 +338,6 @@ void initializeESPNow() {
     Serial.println(WIFI_CHANNEL);
 }
 
-
-// =====================================================
-// 13. SEND SENSOR DATA
-// =====================================================
 
 void sendSensorData() {
 
@@ -523,9 +465,6 @@ void setup() {
 }
 
 
-// =====================================================
-// 15. MAIN LOOP
-// =====================================================
 
 void loop() {
 
